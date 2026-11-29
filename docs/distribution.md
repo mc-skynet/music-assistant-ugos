@@ -18,7 +18,7 @@ The FFmpeg and layer checks establish that the identified components are absent.
 
 ## GitHub Actions
 
-The workflow checks the official release feed every six hours at minute 17 UTC. It ignores previews and compares numerically against GitHub Releases with an UPK and the `processed-upstream/<version>` tags. The tag is written only after the build and tests pass. A build failure stays eligible for retry. The UPK is published only after checksum and policy checks. A blocked UPK is neither a GitHub Release asset nor an Actions artifact.
+The workflow checks the official release feed every six hours at minute 17 UTC. It ignores previews and compares numerically against GitHub Releases with an UPK and the `processed-upstream/<version>` tags. The tag is written only after the build and tests pass. A build failure stays eligible for retry. Concurrent requests wait in the release queue and run in order. The UPK is published only after checksum and policy checks. A blocked UPK is neither a GitHub Release asset nor an Actions artifact.
 
 For a maintainer build, use **Actions → Music Assistant UPK → Run workflow**. Set `version` to a release tag, and increase `build_number` only when rebuilding the same stable UPK for release. The default `auto` image mode selects the source build when the official image has a detected restriction. The `original` mode is useful for private validation of older tags when the newer public-source recipe does not apply. Preview builds use the separate `.0000` build number and stay in CI. An official image must exist for the selected platform and release.
 
