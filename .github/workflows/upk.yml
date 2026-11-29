@@ -3,7 +3,7 @@ name: Music Assistant UPK
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/upk.yml', 'docker/**', 'scripts/**', 'tests/**', 'ugos/**']
+    paths: ['.github/workflows/upk.yml', 'apps.json', 'docker/**', 'scripts/**', 'tests/**', 'ugos/**']
   schedule:
     - cron: '17 */6 * * *'
   workflow_dispatch:
@@ -90,3 +90,11 @@ jobs:
             python3 scripts/releases.py finalize --repo "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" \
               --selection "$RUNNER_TEMP/upstream.json" --bundle "$bundle" "${options[@]}"
           done
+
+      - name: Synchronize the app catalog
+        if: |
+          github.ref_name == github.event.repository.default_branch &&
+          (github.event_name == 'schedule' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/releases.py sync-catalog --repo "$GITHUB_REPOSITORY"

@@ -10,6 +10,14 @@ Open [GitHub Releases](https://github.com/maxkonoplin/music-assistant-ugos/relea
 
 UGREEN documents manual installation of developer UPKs on authorized devices. A GitHub download does not confer that authorization. General distribution through App Center requires UGREEN review, and the ability to install a reviewed package downloaded from GitHub on an unauthorised NAS is unconfirmed. See [device authorization and the DXP2800 checklist](docs/nas-testing.md).
 
+## Community App Store
+
+1. In the [UGOS Pro Community App Store](https://club.ugnas.com/forum.php?mod=viewthread&tid=6529), open **Settings** and add an application source.
+2. Use the [public Music Assistant catalog URL](https://raw.githubusercontent.com/maxkonoplin/music-assistant-ugos/main/apps.json) as the source address, then refresh the store.
+3. Open **Music Assistant** on an AMD64 NAS. At installation, select a private **Music Assistant data** folder and a separate **Local music folder**. The store uses the four-part UPK version to offer updates after a new package is published.
+
+The catalog's first download becomes available when the first UPK is published. Installations still follow the NAS authorization requirements.
+
 ## Music and players
 
 - **Local files.** Add one Filesystem source per media type. Local and streaming tracks can be linked by the original server. It selects the highest-quality version, preferring a local copy when quality is equal. [Filesystem sources](https://www.music-assistant.io/music-providers/local-files/) · [Stream selection](https://www.music-assistant.io/faq/tech-info/)

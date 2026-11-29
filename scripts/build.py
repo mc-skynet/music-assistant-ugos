@@ -18,7 +18,6 @@ from urllib.request import urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_ID = "com.personal.maxkonoplin.musicassistant"
 IMAGE = "ghcr.io/music-assistant/server"
 PLATFORM = "linux/amd64"
 UGCLI_VERSION = "1.1.0.31"
@@ -36,6 +35,30 @@ UPK_LIMIT = 2 * 1024**3
 DOCKER = os.environ.get("DOCKER") or shutil.which("docker") or (
     "/Applications/Docker.app/Contents/Resources/bin/docker" if sys.platform == "darwin" else "docker"
 )
+
+
+def package_filename(app_id, version):
+    return f"amd64_nasync_{app_id}_{version}.upk"
+
+
+def catalog_metadata(config):
+    display = next(item for item in config["i18n"] if item["langName"] == "en-US")
+    parameters = []
+    for parameter in config["installParameters"]["list"]:
+        label = next(item for item in parameter["i18ns"] if item["langName"] == "en-US")
+        parameters.append({
+            "key": parameter["key"], "name": label["name"], "description": label["description"],
+        })
+    return {
+        "appname": config["appId"],
+        "display_name": display["name"],
+        "description": display["description"],
+        "homepage_url": display["official"],
+        "category": config["tagTypes"][0],
+        "platforms": [config["arch"]],
+        "service_port": int(config["baseAccessInfo"]["portInfo"]["port"]),
+        "install_params": parameters,
+    }
 
 
 def sha256(path):
@@ -270,7 +293,10 @@ def build(args):
         run(*ugcli, "pack", "--arch", "amd64", "--product-series", "nasync",
             "--build", str(build_number), cwd=project)
 
-        upk = project / "build_dir/pkgs/upk" / f"amd64_nasync_{APP_ID}_{package}.upk"
+        generated = json.loads((project / "build_dir/rootfs/config.json").read_text())
+        if generated["version"]["version"] != package or generated["arch"] != "amd64":
+            raise ValueError("ugcli generated an unexpected package version or architecture")
+        upk = project / "build_dir/pkgs/upk" / package_filename(generated["appId"], package)
         if upk.stat().st_size <= 0:
             raise ValueError("ugcli produced an empty package")
         bundle = stage / "bundle"
@@ -295,6 +321,7 @@ def build(args):
             "upstream_redistribution_blockers": upstream_issues,
             "ugcli_version": UGCLI_VERSION, "ugcli_sha256": sdk_digest,
             "redistribution_blockers": issues,
+            "catalog": catalog_metadata(generated),
         }
         (bundle / "build-info.json").write_text(json.dumps(metadata, indent=2) + "\n")
         bundle.rename(destination)

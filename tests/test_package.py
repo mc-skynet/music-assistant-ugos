@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import json
@@ -107,6 +108,7 @@ class PackageTests(unittest.TestCase):
             (bundle / "build-info.json").write_text(json.dumps({
                 "package": package.name, "package_version": "2.10.14.0001", "upstream_tag": "2.10.14",
                 "upstream_version": "2.10.14", "redistribution_blockers": [],
+                "catalog": {"appname": "com.example.app"},
             }))
             draft = {"tag_name": "upk-v2.10.14.0001", "draft": True, "body": releases.MANAGED_RELEASE}
             selection = {"tag_name": "2.10.14"}
@@ -121,6 +123,60 @@ class PackageTests(unittest.TestCase):
                     [("release", "upload"), ("release", "edit")],
                     [call.args[:2] for call in gh.call_args_list],
                 )
+
+
+class CatalogTests(unittest.TestCase):
+    def test_repository_catalog_matches_the_sdk_project(self):
+        document = json.loads((ROOT / "apps.json").read_text())
+        app, = document["apps"]
+        project = (ROOT / "ugos/project.yaml").read_text().splitlines()
+        self.assertIn(f'app_id: {app["appname"]}', project)
+        self.assertRegex(app["upk_version"], r"^\d+\.\d+\.\d+\.\d{4}$")
+        self.assertEqual(app["platforms"], ["amd64"])
+        for parameter in app["install_params"]:
+            self.assertIn(f'  - key: {parameter["key"]}', project)
+        self.assertEqual({param["key"] for param in app["install_params"]}, {"DATA_PATH", "MUSIC_PATH"})
+        self.assertTrue(app["download_urls"]["amd64"].endswith(build.package_filename(
+            app["appname"], app["upk_version"],
+        )))
+
+    def test_only_a_complete_published_release_updates_the_catalog(self):
+        repo = "owner/repo"
+        current = json.loads((ROOT / "apps.json").read_text())
+        app, = current["apps"]
+        new_version = "2.10.14.0010"
+        tag = "upk-v" + new_version
+        name = build.package_filename(app["appname"], new_version)
+        updated = releases.catalog_document(repo, tag, {
+            "catalog": app, "upstream_version": "2.10.14", "package_version": new_version,
+            "package": name,
+        })
+        assets = [{"name": item, "state": "uploaded", "size": 1}
+                  for item in ("build-info.json", "SHA256SUMS", "apps.json", name)]
+        release = {"tag_name": tag, "draft": True, "prerelease": False, "published_at": "2026-11-29T13:11:00Z",
+                   "assets": assets}
+        original = {"sha": "current", "content": base64.b64encode(json.dumps(current).encode()).decode()}
+        with patch.object(releases, "pages", return_value=[release]), \
+             patch.object(releases, "urlopen", return_value=io.BytesIO(json.dumps(updated).encode())) as get, \
+             patch.object(releases, "api", return_value=original), patch.object(releases, "gh") as gh:
+            releases.sync_catalog(repo)
+            get.assert_not_called()
+            gh.assert_not_called()
+            release["draft"] = False
+            releases.sync_catalog(repo)
+            gh.assert_called_once()
+            payload = gh.call_args.args[-1].removeprefix("content=")
+            published, = json.loads(base64.b64decode(payload))["apps"]
+            self.assertEqual(published["upk_version"], new_version)
+            self.assertEqual(published["updated_at"], "2026-11-29")
+            self.assertEqual(published["download_urls"]["amd64"], releases.asset_url(repo, tag, name))
+            self.assertEqual(published["install_params"], app["install_params"])
+            gh.reset_mock()
+            current["apps"][0]["upk_version"] = "2.11.0.0001"
+            original["content"] = base64.b64encode(json.dumps(current).encode()).decode()
+            get.return_value = io.BytesIO(json.dumps(updated).encode())
+            releases.sync_catalog(repo)
+            gh.assert_not_called()
 
 
 class LifecycleTests(unittest.TestCase):

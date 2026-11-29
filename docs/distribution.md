@@ -24,6 +24,14 @@ For a maintainer build, use **Actions → Music Assistant UPK → Run workflow**
 
 The release job uses GitHub's built-in token for tags and Releases. Docker builds run without upstream or device secrets. UGREEN's developer authorization file is only used on the physical NAS.
 
+## App catalog
+
+The root [apps.json](../apps.json) follows the [UGOS Pro Community App Store specification](https://club.ugnas.com/forum.php?mod=viewthread&tid=6529). It is served at the [permanent public URL](https://raw.githubusercontent.com/maxkonoplin/music-assistant-ugos/main/apps.json).
+
+The build derives the application ID, supported architecture, category, port, display text and folder parameters from the SDK's generated package configuration. The release workflow generates the matching catalog with the package version, icon and direct AMD64 asset URL. It uploads the catalog alongside the UPK in the release and refreshes the root file after publication. Updates compare the four version components numerically and keep the highest published UPK. The first URL becomes available when the first UPK is published.
+
+The store compares `upk_version` to find updates. Its install form uses the package's parameters. The catalog supplies labels and help for `DATA_PATH` and `MUSIC_PATH`. It is independent of UGREEN's App Center review and device authorizations.
+
 ## Developer build
 
 Run from the repository with Python 3.11+, Git, Docker Engine/Desktop, Compose and Buildx. The script downloads and verifies the current pinned Linux `ugcli`. On macOS it runs the Linux tool in a container; the output still targets NASync AMD64.

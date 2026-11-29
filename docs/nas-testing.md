@@ -20,6 +20,7 @@ Keep the authorization file and device details private. For normal customers, UG
 | Reboot | Restart the NAS while Music Assistant is running. App Center and the web UI show a running service after boot. |
 | Update and rollback | Add a provider, favourite and playlist. Update from an older UPK and confirm settings, provider session, library and playlist persist. Check that a backup exists. Restore the compatible backup with the previous UPK and repeat the playback check. |
 | Removal | Stop and uninstall the UPK. Confirm the music folder and its files are intact. |
+| Community App Store | Add the public catalog URL in Settings and refresh. Verify the icon, AMD64 entry, both directory prompts and update detection from the full UPK version. |
 | General distribution | With a UGREEN-reviewed package and a separate NAS without `ugdev.sig`, test the App Center listing and ask UGREEN whether that exact approved file also supports manual installation. |
 
 Automated checks use a Linux Docker environment. They cover the image, packaging and container behavior. App Center rendering, device signing, discovery, account-backed playback and NAS reboot require hardware.

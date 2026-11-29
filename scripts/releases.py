@@ -2,6 +2,7 @@
 """Select stable upstream releases and record successful scheduled builds."""
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -11,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from build import UPK_LIMIT, parse_version, sha256
+from build import UPK_LIMIT, package_filename, parse_version, sha256
 
 
 UPSTREAM_REPO = "music-assistant/server"
@@ -119,6 +120,9 @@ def finalize(repo, revision, selection, bundle, approved, record):
         assets += sorted(bundle.glob("Dockerfile.ugos"))
         assets += [Path("THIRD_PARTY_NOTICES.md")]
         notes = bundle / "release-notes.md"
+        catalog = bundle / "apps.json"
+        catalog.write_text(json.dumps(catalog_document(repo, tag, metadata), indent=2) + "\n")
+        assets.append(catalog)
         repository_releases = list(pages(f"repos/{repo}/releases"))
         existing = next((item for item in repository_releases if item["tag_name"] == tag), None)
         if existing and not existing["draft"]:
@@ -162,6 +166,66 @@ def finalize(repo, revision, selection, bundle, approved, record):
             gh("api", f"repos/{repo}/git/refs", "--method", "POST", "-f", f"ref={ref}", "-f", f"sha={revision}")
 
 
+def asset_url(repo, tag, name):
+    return f"https://github.com/{repo}/releases/download/{tag}/{name}"
+
+
+def catalog_document(repo, tag, metadata):
+    app = dict(metadata["catalog"])
+    app.update({
+        "version": metadata["upstream_version"],
+        "upk_version": metadata["package_version"],
+        "icon_url": f"https://raw.githubusercontent.com/{repo}/main/ugos/rootfs_common/icon.png",
+        "release_tag": tag,
+        "download_urls": {"amd64": asset_url(repo, tag, metadata["package"])},
+        "post_install_note": "Open Music Assistant and add Filesystem (local disk) with the path /media.",
+    })
+    return {"apps": [app]}
+
+
+def sync_catalog(repo):
+    candidates = []
+    for release in pages(f"repos/{repo}/releases"):
+        tag = RELEASE_TAG.fullmatch(release["tag_name"])
+        if not tag or release["draft"] or release["prerelease"]:
+            continue
+        assets = {
+            asset["name"] for asset in release["assets"]
+            if asset["state"] == "uploaded" and asset["size"] > 0
+        }
+        if {"SHA256SUMS", "build-info.json", "apps.json"} <= assets:
+            candidates.append((version_key(f"{tag[1]}.{tag[2]}"), release, assets))
+    if not candidates:
+        print("The app catalog is waiting for a published UPK.")
+        return
+
+    key, release, assets = max(candidates, key=lambda candidate: candidate[0])
+    tag = release["tag_name"]
+    with urlopen(asset_url(repo, tag, "apps.json"), timeout=30) as response:
+        catalog = json.load(response)
+    app, = catalog["apps"]
+    package = package_filename(app["appname"], app["upk_version"])
+    if (
+        "upk-v" + app["upk_version"] != tag
+        or package not in assets
+        or app["download_urls"]["amd64"] != asset_url(repo, tag, package)
+    ):
+        raise ValueError("The published app catalog does not match its UPK")
+    app["updated_at"] = release["published_at"][:10]
+
+    endpoint = f"repos/{repo}/contents/apps.json"
+    current = api(endpoint)
+    current_catalog = json.loads(base64.b64decode(current["content"]))
+    previous, = current_catalog["apps"]
+    if key < version_key(previous["upk_version"]) or catalog == current_catalog:
+        return
+    payload = base64.b64encode((json.dumps(catalog, indent=2) + "\n").encode()).decode()
+    gh("api", endpoint, "--method", "PUT", "--silent",
+       "-f", f"message=Update Music Assistant catalog to {app['upk_version']}",
+       "-f", f"sha={current['sha']}", "-f", f"content={payload}")
+    print(f"App catalog synchronized with UPK {app['upk_version']}.")
+
+
 def notes(selection, metadata):
     upstream = selection.get("html_url") or f'https://github.com/{UPSTREAM_REPO}/releases/tag/{selection["tag_name"]}'
     description = "See the README for installation steps and differences from upstream."
@@ -191,8 +255,12 @@ def main():
     publish.add_argument("--bundle", type=Path, required=True)
     publish.add_argument("--approved", action="store_true")
     publish.add_argument("--record", action="store_true")
+    catalog = commands.add_parser("sync-catalog")
+    catalog.add_argument("--repo", required=True)
     args = parser.parse_args()
-    if args.command == "select":
+    if args.command == "sync-catalog":
+        sync_catalog(args.repo)
+    elif args.command == "select":
         selection = select(args.repo, args.version)
         args.output.write_text(json.dumps(selection))
         print(selection["tag_name"] if selection else "No new stable upstream release.")
