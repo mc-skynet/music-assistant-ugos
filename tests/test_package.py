@@ -87,6 +87,30 @@ class PackageTests(unittest.TestCase):
                 releases.finalize("owner/repo", "commit", {"tag_name": "2.10.14"}, bundle, True, False)
                 gh.assert_not_called()
 
+    def test_managed_draft_is_published_only_after_asset_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory)
+            package = bundle / "package.upk"
+            package.write_text("package")
+            (bundle / "SHA256SUMS").write_text(f"{build.sha256(package)}  {package.name}\n")
+            (bundle / "build-info.json").write_text(json.dumps({
+                "package": package.name, "package_version": "2.10.14.0001", "upstream_tag": "2.10.14",
+                "upstream_version": "2.10.14", "redistribution_blockers": [],
+            }))
+            draft = {"tag_name": "upk-v2.10.14.0001", "draft": True, "body": releases.MANAGED_RELEASE}
+            selection = {"tag_name": "2.10.14"}
+            with patch.object(releases, "pages", return_value=[draft]), patch.object(releases, "gh") as gh:
+                gh.side_effect = OSError("upload failure")
+                with self.assertRaisesRegex(OSError, "upload failure"):
+                    releases.finalize("owner/repo", "commit", selection, bundle, True, False)
+                self.assertEqual([("release", "upload")], [call.args[:2] for call in gh.call_args_list])
+                gh.reset_mock(side_effect=True)
+                releases.finalize("owner/repo", "commit", selection, bundle, True, False)
+                self.assertEqual(
+                    [("release", "upload"), ("release", "edit")],
+                    [call.args[:2] for call in gh.call_args_list],
+                )
+
 
 class LifecycleTests(unittest.TestCase):
     def test_backup_covers_database_and_settings_and_is_not_overwritten_on_retry(self):

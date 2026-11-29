@@ -16,6 +16,7 @@ from build import UPK_LIMIT, parse_version, sha256
 
 UPSTREAM_REPO = "music-assistant/server"
 PROCESSED = "processed-upstream/"
+MANAGED_RELEASE = "<!-- Managed by the Music Assistant UGOS release workflow. -->"
 RELEASE_TAG = re.compile(r"upk-v([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]{4})")
 
 
@@ -118,20 +119,32 @@ def finalize(repo, revision, selection, bundle, approved, record):
         assets += sorted(bundle.glob("Dockerfile.ugos"))
         assets += [Path("THIRD_PARTY_NOTICES.md")]
         notes = bundle / "release-notes.md"
-        try:
-            existing = api(f"repos/{repo}/releases/tags/{tag}")
-        except HTTPError as error:
-            if error.code != 404:
-                raise
-            existing = None
-        if existing:
-            matched = next((a for a in existing["assets"] if a["name"] == package.name), None)
-            if existing["draft"] or not matched or matched.get("digest") != "sha256:" + expected:
+        repository_releases = list(pages(f"repos/{repo}/releases"))
+        existing = next((item for item in repository_releases if item["tag_name"] == tag), None)
+        if existing and not existing["draft"]:
+            matched = next((asset for asset in existing["assets"] if asset["name"] == package.name), None)
+            if not matched or matched.get("digest") != "sha256:" + expected:
                 raise RuntimeError(f"Release {tag} already exists with different assets; increase the build number")
         else:
-            gh("release", "create", tag, *map(str, assets), "--repo", repo, "--target", revision,
-               "--title", f'Music Assistant {metadata["upstream_version"]} for UGOS',
-               "--notes-file", str(notes))
+            if existing:
+                if MANAGED_RELEASE not in (existing.get("body") or ""):
+                    raise RuntimeError(f"Release {tag} is an unmanaged draft")
+            else:
+                gh("release", "create", tag, "--repo", repo, "--target", revision, "--draft",
+                   "--title", f'Music Assistant {metadata["upstream_version"]} for UGOS',
+                   "--notes-file", str(notes))
+            # An upload can fail after some files arrive. The draft can resume
+            # on the next run, and remains private until the full set uploads.
+            gh("release", "upload", tag, *map(str, assets), "--repo", repo, "--clobber")
+            versions = [
+                version_key(match[1]) + (int(match[2]),)
+                for release in repository_releases
+                if not release["draft"] and (match := RELEASE_TAG.fullmatch(release["tag_name"]))
+            ]
+            current = version_key(metadata["package_version"])
+            is_latest = not versions or current > max(versions)
+            gh("release", "edit", tag, "--repo", repo, "--draft=false",
+               f"--latest={str(is_latest).lower()}", "--notes-file", str(notes))
 
     result = "Published the GitHub Release." if not blockers else "Publication skipped. " + " ".join(blockers)
     print(result)
@@ -153,6 +166,7 @@ def notes(selection, metadata):
     upstream = selection.get("html_url") or f'https://github.com/{UPSTREAM_REPO}/releases/tag/{selection["tag_name"]}'
     description = "See the README for installation steps and differences from upstream."
     return (
+        f'{MANAGED_RELEASE}\n\n'
         f'## Music Assistant {metadata["upstream_version"]} for UGOS Pro\n\n'
         f'AMD64 / NASync · UPK {metadata["package_version"]} · image {metadata["image_variant"]}. '
         f'{description}\n\n'

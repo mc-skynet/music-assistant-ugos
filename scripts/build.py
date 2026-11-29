@@ -256,9 +256,10 @@ def build(args):
         compose.write_text(render_compose(tag, package, upstream, entrypoint))
         ugcli, sdk_digest = sdk_runner(stage)
         if args.check_registry_only:
-            result = subprocess.run([*ugcli, "check"], cwd=project)
-            if result.returncode == 0:
-                raise ValueError("ugcli accepted registry-only Compose. Recheck Docker-app SDK behavior")
+            result = subprocess.run([*ugcli, "check"], cwd=project, capture_output=True, text=True)
+            print(result.stdout + result.stderr, end="")
+            if result.returncode == 0 or "missing image tar" not in result.stdout + result.stderr:
+                raise ValueError("ugcli did not report a missing image tar for the registry-only build")
             print("ugcli rejected the registry-only project without an image tar", flush=True)
         if image_ref != tag:
             run(DOCKER, "image", "tag", image_ref, tag)

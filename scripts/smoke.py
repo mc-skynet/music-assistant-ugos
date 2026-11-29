@@ -17,9 +17,12 @@ SMOKE_CODE = """
 import av
 import io
 import json
+import secrets
 import subprocess
+import time
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 with urlopen("http://127.0.0.1:8095/", timeout=5) as response:
     assert response.status == 200 and "text/html" in response.headers["content-type"]
@@ -43,6 +46,52 @@ except OSError as error:
     assert error.errno == 30, error
 else:
     raise AssertionError("The library must not be writable")
+
+
+def request(path, body=None, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    data = json.dumps(body).encode() if body is not None else None
+    with urlopen(Request("http://127.0.0.1:8095" + path, data, headers), timeout=30) as response:
+        return json.load(response)
+
+
+def verify_library():
+    try:
+        commands = {item["command"] for item in request("/api-docs/commands.json")}
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        commands = set()
+    if "config/providers/setup" not in commands:
+        print("The legacy server API does not support the filesystem setup flow smoke test.")
+        return
+
+    account = request("/setup", {"username": "upk-smoke", "password": secrets.token_urlsafe(18)})
+
+    def command(name, **args):
+        return request("/api", {"message_id": "smoke", "command": name, "args": args}, account["token"])
+
+    first = command("config/providers/setup", provider_domain="filesystem_local")
+    flow_id = first["flow_id"]
+    step = command("config/flows/submit", flow_id=flow_id, values={"path": "/media", "content_type": "music"})
+    deadline = time.monotonic() + 45
+    while step["type"] == "progress" and time.monotonic() < deadline:
+        time.sleep(1)
+        step = command("config/flows/get", flow_id=flow_id)
+    assert step["type"] == "finish", step
+    command("music/sync", providers=[step["result"]["instance_id"]], media_types=["track"])
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        if any(track["name"] == "UGOS Smoke Track" for track in command("music/recently_added_tracks")):
+            print("The filesystem provider indexed the FLAC fixture from the read-only music folder.")
+            return
+        time.sleep(2)
+    raise RuntimeError("The filesystem provider did not index the FLAC fixture")
+
+
+verify_library()
 """
 
 
@@ -74,6 +123,7 @@ def smoke(bundle):
             raise ValueError("The package is missing its UPK v2 header")
 
     smoke_runtime(bundle / "docker-compose.yaml", meta)
+    print("UPK header and checksum passed.")
 
 
 def smoke_runtime(compose_file, meta):
@@ -83,6 +133,11 @@ def smoke_runtime(compose_file, meta):
         data.mkdir()
         media.mkdir()
         (media / "fixture.txt").write_text("read-only media")
+        run(DOCKER, "run", "--rm", "--platform", "linux/amd64", "--network", "none",
+            "--mount", f"type=bind,src={media},dst=/media", "--entrypoint", "ffmpeg", meta["image_tag"],
+            "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+            "-t", "3", "-metadata", "title=UGOS Smoke Track", "-metadata", "artist=UGOS",
+            "-metadata", "album=UPK Smoke Test", "/media/track.flac")
         (data / "fixture.txt").write_text("previous package data")
         (data / ".ma-ugos").mkdir()
         (data / ".ma-ugos/last-healthy").write_text("1.0.0.0001\n")
@@ -112,13 +167,21 @@ def smoke_runtime(compose_file, meta):
             wait_healthy(compose, env)
             assert (data / "fixture.txt").read_text() == "previous package data"
             assert sha256(backup) == backup_hash
-            assert (data / ".ma-ugos/last-healthy").read_text().strip() == meta["package_version"]
+            marker = run(*compose, "exec", "-T", "music-assistant", "cat",
+                         "/data/.ma-ugos/last-healthy", capture=True, env=env)
+            assert marker.strip() == meta["package_version"]
         except Exception:
             subprocess.run([*compose, "logs", "--tail", "60"], env=env, check=False)
             raise
         finally:
             subprocess.run([*compose, "down"], env=env, check=False)
-    print("UPK checksum, Music Assistant startup, restart, backup and audio codec checks passed.")
+            if sys.platform == "linux":
+                # The stock image runs as root. Return ownership of the throwaway bind
+                # mount so the unprivileged GitHub runner can remove its contents.
+                run(DOCKER, "run", "--rm", "--platform", "linux/amd64", "--network", "none",
+                    "--mount", f"type=bind,src={data},dst=/data", "--entrypoint", "chown",
+                    meta["image_tag"], "-R", f"{os.getuid()}:{os.getgid()}", "/data")
+    print("Music Assistant startup, restart, backup and audio codec checks passed.")
 
 
 if __name__ == "__main__":
