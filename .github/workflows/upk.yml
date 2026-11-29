@@ -3,7 +3,7 @@ name: Music Assistant UPK
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/upk.yml', 'apps.json', 'docker/**', 'scripts/**', 'tests/**', 'ugos/**']
+    paths: ['.github/workflows/upk.yml', 'README.md', 'apps.json', 'docker/**', 'scripts/**', 'tests/**', 'ugos/**']
   schedule:
     - cron: '17 */6 * * *'
   workflow_dispatch:

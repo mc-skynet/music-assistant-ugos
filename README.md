@@ -33,4 +33,4 @@ Install a newer UPK through App Center using the same data path. The container m
 
 ## Maintainers
 
-[GitHub Actions](.github/workflows/upk.yml) checks stable upstream releases every six hours. It builds and tests the latest unprocessed release and publishes an eligible UPK, checksums and build information after the distribution policy permits it. Stable builds that pass the tests but cannot be published are still recorded. No per-release input is needed for releases that use the supported upstream build layout. [Build and release policy](docs/distribution.md)
+[GitHub Actions](.github/workflows/upk.yml) checks stable upstream releases every six hours. It builds and tests the latest unprocessed release and uploads the verified UPK, checksums and build information to a draft GitHub Release. The draft becomes public when the distribution policy permits it. No per-release input is needed for releases that use the supported upstream build layout. [Build and release policy](docs/distribution.md)
