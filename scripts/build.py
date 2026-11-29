@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 from textwrap import indent
 from urllib.request import urlopen
@@ -160,6 +161,32 @@ def sdk_runner(stage):
     ], digest
 
 
+def pack_upk(ugcli, project, build_number, image_size):
+    command = [*ugcli, "pack", "--arch", "amd64", "--product-series", "nasync",
+               "--build", str(build_number)]
+    print(f"Packing a {image_size / 1024**2:.0f} MiB image with ugcli.", flush=True)
+    started = time.monotonic()
+    with subprocess.Popen(command, cwd=project) as process:
+        while True:
+            try:
+                status = process.wait(timeout=60)
+                break
+            except subprocess.TimeoutExpired:
+                sizes = []
+                for suffix in ("ugb", "upk"):
+                    for path in (project / "build_dir").rglob(f"*.{suffix}"):
+                        try:
+                            sizes.append(path.stat().st_size)
+                        except FileNotFoundError:
+                            continue
+                minutes = int((time.monotonic() - started) // 60)
+                written = max(sizes, default=0) / 1024**2
+                print(f"ugcli is still packing after {minutes} min. "
+                      f"Largest package file written so far: {written:.0f} MiB.", flush=True)
+    if status:
+        raise subprocess.CalledProcessError(status, command)
+
+
 def image_licensing(image_ref):
     output = run(
         DOCKER, "run", "--rm", "--platform", PLATFORM, "--network", "none",
@@ -290,8 +317,7 @@ def build(args):
         run(DOCKER, "image", "save", "--platform", PLATFORM, "--output", str(image_tar), tag)
         saved_config = verify_image_tar(image_tar, tag, expected_config, not issues)
         run(*ugcli, "check", cwd=project)
-        run(*ugcli, "pack", "--arch", "amd64", "--product-series", "nasync",
-            "--build", str(build_number), cwd=project)
+        pack_upk(ugcli, project, build_number, image_tar.stat().st_size)
 
         generated = json.loads((project / "build_dir/rootfs/config.json").read_text())
         if generated["version"]["version"] != package or generated["arch"] != "amd64":

@@ -24,6 +24,8 @@ For a maintainer build, use **Actions → Music Assistant UPK → Run workflow**
 
 The release job uses GitHub's built-in token for tags and Releases. Docker builds run without upstream or device secrets. UGREEN's developer authorization file is only used on the physical NAS.
 
+The host-network advisory from `ugcli` is expected because Music Assistant uses it for player discovery. During `ugcli pack`, large images can take several minutes to compress. The build logs elapsed time and package size every minute while the SDK runs.
+
 ## App catalog
 
 The root [apps.json](../apps.json) follows the [UGOS Pro Community App Store specification](https://club.ugnas.com/forum.php?mod=viewthread&tid=6529). It is served at the [permanent public URL](https://raw.githubusercontent.com/maxkonoplin/music-assistant-ugos/main/apps.json).
