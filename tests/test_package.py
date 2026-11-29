@@ -110,6 +110,8 @@ class PackageTests(unittest.TestCase):
                 "upstream_version": "2.10.14", "redistribution_blockers": [],
                 "catalog": {"appname": "com.example.app"},
             }))
+            notes = bundle / "release-notes.md"
+            notes.write_text(releases.MANAGED_RELEASE)
             draft = {"tag_name": "upk-v2.10.14.0001", "draft": True, "body": releases.MANAGED_RELEASE}
             selection = {"tag_name": "2.10.14"}
             with patch.object(releases, "pages", return_value=[draft]), patch.object(releases, "gh") as gh:
@@ -123,6 +125,50 @@ class PackageTests(unittest.TestCase):
                     [("release", "upload"), ("release", "edit")],
                     [call.args[:2] for call in gh.call_args_list],
                 )
+
+
+    def test_unapproved_build_uploads_a_draft_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory)
+            package = bundle / "amd64_nasync_com.example.app_2.10.14.0001.upk"
+            package.write_bytes(b"test package")
+            checksum = build.sha256(package)
+            (bundle / "SHA256SUMS").write_text(f"{checksum}  {package.name}\n")
+            (bundle / "release-notes.md").write_text(releases.MANAGED_RELEASE)
+            (bundle / "build-info.json").write_text(json.dumps({
+                "package": package.name, "package_version": "2.10.14.0001", "upstream_tag": "2.10.14",
+                "upstream_version": "2.10.14", "redistribution_blockers": [],
+                "catalog": {"appname": "com.example.app"},
+            }))
+            with patch.object(releases, "pages", return_value=[]), patch.object(releases, "gh") as gh:
+                releases.finalize("owner/repo", "commit", {"tag_name": "2.10.14"}, bundle, False, False)
+                self.assertEqual(
+                    [("release", "create"), ("release", "upload"), ("release", "edit")],
+                    [call.args[:2] for call in gh.call_args_list],
+                )
+                self.assertIn("--draft", gh.call_args_list[0].args)
+                self.assertNotIn("--draft=false", gh.call_args_list[-1].args)
+                self.assertIn(checksum, (bundle / "release-notes.md").read_text())
+
+    def test_promotion_requires_the_exact_uploaded_upk(self):
+        checksum = "a" * 64
+        package = "amd64_nasync_com.example.app_2.10.14.0001.upk"
+        draft = {
+            "tag_name": "upk-v2.10.14.0001", "draft": True, "prerelease": False,
+            "body": f"{releases.MANAGED_RELEASE}\n<!-- Verified UPK SHA-256: {checksum} -->",
+            "assets": [{"name": name, "state": "uploaded", "size": 10}
+                       for name in releases.RELEASE_SUPPORT_FILES],
+        }
+        upk = {"name": package, "state": "uploaded", "size": 10, "digest": "sha256:" + "b" * 64}
+        draft["assets"].append(upk)
+        with patch.object(releases, "pages", return_value=[draft]), patch.object(releases, "gh") as gh:
+            releases.publish_approved("owner/repo")
+            gh.assert_not_called()
+            upk["digest"] = "sha256:" + checksum
+            releases.publish_approved("owner/repo")
+            gh.assert_called_once_with(
+                "release", "edit", "upk-v2.10.14.0001", "--repo", "owner/repo", "--draft=false", "--latest=true",
+            )
 
 
 class CatalogTests(unittest.TestCase):

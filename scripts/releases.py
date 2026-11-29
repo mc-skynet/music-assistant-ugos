@@ -18,6 +18,8 @@ from build import UPK_LIMIT, package_filename, parse_version, sha256
 UPSTREAM_REPO = "music-assistant/server"
 PROCESSED = "processed-upstream/"
 MANAGED_RELEASE = "<!-- Managed by the Music Assistant UGOS release workflow. -->"
+VERIFIED_UPK = re.compile(r"<!-- Verified UPK SHA-256: ([0-9a-f]{64}) -->")
+RELEASE_SUPPORT_FILES = {"SHA256SUMS", "build-info.json", "components.json", "THIRD_PARTY_NOTICES.md", "apps.json"}
 RELEASE_TAG = re.compile(r"upk-v([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]{4})")
 
 
@@ -94,6 +96,49 @@ def gh(*args):
     subprocess.run(["gh", *args], check=True)
 
 
+def verified_draft(release):
+    body = release.get("body") or ""
+    tag = RELEASE_TAG.fullmatch(release["tag_name"])
+    digest = VERIFIED_UPK.search(body)
+    if not release["draft"] or release.get("prerelease") or not tag or not digest or MANAGED_RELEASE not in body:
+        return False
+    assets = {asset["name"]: asset for asset in release.get("assets", [])
+              if asset["state"] == "uploaded" and asset["size"] > 0}
+    packages = [asset for name, asset in assets.items() if name.endswith(".upk")]
+    return (
+        RELEASE_SUPPORT_FILES <= assets.keys()
+        and len(packages) == 1
+        and packages[0]["name"].endswith(f"_{tag[1]}.{tag[2]}.upk")
+        and packages[0].get("digest") == "sha256:" + digest[1]
+    )
+
+
+def publish_draft(repo, tag, releases, notes=None):
+    version = version_key(tag.removeprefix("upk-v"))
+    latest = all(
+        version > version_key(release["tag_name"].removeprefix("upk-v"))
+        for release in releases
+        if not release["draft"] and RELEASE_TAG.fullmatch(release["tag_name"])
+    )
+    args = ["release", "edit", tag, "--repo", repo, "--draft=false",
+            f"--latest={str(latest).lower()}"]
+    if notes is not None:
+        args.extend(("--notes-file", str(notes)))
+    gh(*args)
+
+
+def publish_approved(repo):
+    releases = list(pages(f"repos/{repo}/releases"))
+    drafts = sorted(
+        (release for release in releases if verified_draft(release)),
+        key=lambda release: version_key(release["tag_name"].removeprefix("upk-v")),
+    )
+    for draft in drafts:
+        publish_draft(repo, draft["tag_name"], releases)
+        draft["draft"] = False
+        print(f'Published verified draft {draft["tag_name"]}.')
+
+
 def finalize(repo, revision, selection, bundle, approved, record):
     if not selection:
         return
@@ -108,11 +153,10 @@ def finalize(repo, revision, selection, bundle, approved, record):
     blockers = list(metadata["redistribution_blockers"])
     if package.stat().st_size >= UPK_LIMIT:
         blockers.append("Package exceeds the GitHub Release asset limit (2 GiB).")
-    if not approved:
-        blockers.append("Repository redistribution approval is disabled.")
     if not stable(selection):
         blockers.append("Preview packages are kept in CI only.")
 
+    result = "Publication skipped. " + " ".join(blockers)
     if not blockers:
         tag = f'upk-v{metadata["package_version"]}'
         assets = [package, bundle / "SHA256SUMS", bundle / "build-info.json", bundle / "components.json"]
@@ -129,6 +173,13 @@ def finalize(repo, revision, selection, bundle, approved, record):
             matched = next((asset for asset in existing["assets"] if asset["name"] == package.name), None)
             if not matched or matched.get("digest") != "sha256:" + expected:
                 raise RuntimeError(f"Release {tag} already exists with different assets; increase the build number")
+            result = "The GitHub Release is already published."
+        elif existing and verified_draft(existing):
+            if approved:
+                publish_draft(repo, tag, repository_releases)
+                result = "Published the verified GitHub Release."
+            else:
+                result = "The verified UPK is already available in a draft Release."
         else:
             if existing:
                 if MANAGED_RELEASE not in (existing.get("body") or ""):
@@ -137,20 +188,17 @@ def finalize(repo, revision, selection, bundle, approved, record):
                 gh("release", "create", tag, "--repo", repo, "--target", revision, "--draft",
                    "--title", f'Music Assistant {metadata["upstream_version"]} for UGOS',
                    "--notes-file", str(notes))
-            # An upload can fail after some files arrive. The draft can resume
-            # on the next run, and remains private until the full set uploads.
+            # Mark the exact package digest only after the complete upload succeeds.
             gh("release", "upload", tag, *map(str, assets), "--repo", repo, "--clobber")
-            versions = [
-                version_key(match[1]) + (int(match[2]),)
-                for release in repository_releases
-                if not release["draft"] and (match := RELEASE_TAG.fullmatch(release["tag_name"]))
-            ]
-            current = version_key(metadata["package_version"])
-            is_latest = not versions or current > max(versions)
-            gh("release", "edit", tag, "--repo", repo, "--draft=false",
-               f"--latest={str(is_latest).lower()}", "--notes-file", str(notes))
+            with notes.open("a") as file:
+                file.write(f"\n<!-- Verified UPK SHA-256: {expected} -->\n")
+            if approved:
+                publish_draft(repo, tag, repository_releases, notes)
+                result = "Published the GitHub Release."
+            else:
+                gh("release", "edit", tag, "--repo", repo, "--notes-file", str(notes))
+                result = "Uploaded the verified UPK to a draft Release. Public redistribution approval is pending."
 
-    result = "Published the GitHub Release." if not blockers else "Publication skipped. " + " ".join(blockers)
     print(result)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
@@ -255,10 +303,14 @@ def main():
     publish.add_argument("--bundle", type=Path, required=True)
     publish.add_argument("--approved", action="store_true")
     publish.add_argument("--record", action="store_true")
+    promotion = commands.add_parser("publish-approved")
+    promotion.add_argument("--repo", required=True)
     catalog = commands.add_parser("sync-catalog")
     catalog.add_argument("--repo", required=True)
     args = parser.parse_args()
-    if args.command == "sync-catalog":
+    if args.command == "publish-approved":
+        publish_approved(args.repo)
+    elif args.command == "sync-catalog":
         sync_catalog(args.repo)
     elif args.command == "select":
         selection = select(args.repo, args.version)

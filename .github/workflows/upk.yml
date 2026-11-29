@@ -20,9 +20,9 @@ on:
         options: [auto, compatible, original]
         default: auto
       publish:
-        description: Apply the publication policy and record a successful stable build
+        description: Stage a verified Release and publish when redistribution is approved
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: music-assistant-upk
@@ -39,6 +39,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Publish approved drafts
+        if: |
+          github.ref_name == github.event.repository.default_branch &&
+          (github.event_name != 'workflow_dispatch' || inputs.publish) &&
+          vars.UPK_REDISTRIBUTION_APPROVED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/releases.py publish-approved --repo "$GITHUB_REPOSITORY"
 
       - name: Select upstream release
         id: select
@@ -75,11 +84,11 @@ jobs:
               "$bundle/build-info.json"
           done
 
-      - name: Publish eligible UPK and record processed version
+      - name: Stage or publish the verified UPK
         if: |
           steps.select.outputs.version != '' &&
           github.ref_name == github.event.repository.default_branch &&
-          (github.event_name == 'schedule' || inputs.publish)
+          (github.event_name != 'workflow_dispatch' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
           UPK_REDISTRIBUTION_APPROVED: ${{ vars.UPK_REDISTRIBUTION_APPROVED }}
@@ -94,7 +103,7 @@ jobs:
       - name: Synchronize the app catalog
         if: |
           github.ref_name == github.event.repository.default_branch &&
-          (github.event_name == 'schedule' || inputs.publish)
+          (github.event_name != 'workflow_dispatch' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/releases.py sync-catalog --repo "$GITHUB_REPOSITORY"
