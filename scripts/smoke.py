@@ -112,16 +112,19 @@ def wait_healthy(compose, env):
     raise RuntimeError(f"Music Assistant did not become healthy ({state})")
 
 
-def smoke(bundle):
-    meta = json.loads((bundle / "build-info.json").read_text())
-    package = bundle / meta["package"]
-    expected = f'{sha256(package)}  {package.name}'
-    if (bundle / "SHA256SUMS").read_text().strip() != expected:
+def verify_package(package, checksums):
+    expected = f"{sha256(package)}  {package.name}"
+    if checksums.read_text().strip() != expected:
         raise ValueError("Package checksum mismatch")
     with package.open("rb") as file:
-        if not file.readline(64).startswith(b"UGREEN-PKG-V2-FORMAT"):
-            raise ValueError("The package is missing its UPK v2 header")
+        header = file.read(32)
+    if not header.startswith((b"UGREEN-PKG-FORMAT", b"UGREEN-PKG-V2-FORMAT")):
+        raise ValueError("The package is missing its UPK header")
 
+
+def smoke(bundle):
+    meta = json.loads((bundle / "build-info.json").read_text())
+    verify_package(bundle / meta["package"], bundle / "SHA256SUMS")
     smoke_runtime(bundle / "docker-compose.yaml", meta)
     print("UPK header and checksum passed.")
 

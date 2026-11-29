@@ -16,6 +16,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "docker")]
 import build
 import lifecycle
 import releases
+import smoke
 
 
 def add_bytes(archive, name, contents):
@@ -58,6 +59,16 @@ class PackageTests(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(ValueError, "restricted file"):
                         build.verify_image_tar(archive_path, tag, digest, True)
+
+    def test_both_official_upk_headers_are_accepted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "package.upk"
+            checksums = package.with_name("SHA256SUMS")
+            for header in (b"UGREEN-PKG-FORMATsig:256", b"UGREEN-PKG-V2-FORMAT\n"):
+                with self.subTest(header=header):
+                    package.write_bytes(header)
+                    checksums.write_text(f"{build.sha256(package)}  {package.name}\n")
+                    smoke.verify_package(package, checksums)
 
     def test_schedule_compares_published_and_processed_versions(self):
         upstream = {"tag_name": "2.10.14", "prerelease": False}
