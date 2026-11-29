@@ -1,0 +1,7 @@
+/dist/
+/build_dir/
+__pycache__/
+*.upk
+*.sig
+.DS_Store
+.env

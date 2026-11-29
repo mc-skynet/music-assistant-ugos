@@ -1,0 +1,35 @@
+x-lifecycle: &lifecycle |-
+@@LIFECYCLE@@
+services:
+  music-assistant:
+    image: @@IMAGE@@
+    platform: linux/amd64
+    pull_policy: never
+    network_mode: host
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: [python3, -c, *lifecycle]
+    command: @@COMMAND@@
+    healthcheck:
+      test: [CMD, python3, -c, *lifecycle, health, @@PACKAGE@@, @@VERSION@@]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    environment:
+      LOG_LEVEL: info
+      TZ: ${TZ}
+    volumes:
+      - type: bind
+        source: ${DATA_PATH}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MUSIC_PATH}
+        target: /media
+        read_only: true
+        bind:
+          create_host_path: false

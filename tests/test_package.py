@@ -1,0 +1,127 @@
+import hashlib
+import io
+import json
+import socket
+import sys
+import tarfile
+import tempfile
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "docker")]
+
+import build
+import lifecycle
+import releases
+
+
+def add_bytes(archive, name, contents):
+    member = tarfile.TarInfo(name)
+    member.size = len(contents)
+    archive.addfile(member, io.BytesIO(contents))
+
+
+class PackageTests(unittest.TestCase):
+    def test_versions(self):
+        self.assertEqual(build.parse_version("v2.10.14"), ("2.10.14", "2.10.14", False))
+        self.assertEqual(build.parse_version("2.10.14b2"), ("2.10.14b2", "2.10.14", True))
+        for invalid in ("latest", "2.10", "../../2.10.14", "2.10.14;ls", "02.10.14"):
+            with self.subTest(tag=invalid), self.assertRaises(ValueError):
+                build.parse_version(invalid)
+        for preview in ("2.10.14-alpha1", "2.10.14-beta1", "2.10.14rc1", "2.10.14-nightly"):
+            with self.subTest(tag=preview):
+                self.assertFalse(releases.stable({"tag_name": preview, "prerelease": False}))
+
+    def test_the_saved_archive_matches_its_image_and_has_no_restricted_layers(self):
+        binary = b'{"architecture":"amd64","os":"linux"}'
+        digest = "sha256:" + hashlib.sha256(binary).hexdigest()
+        tag = "ghcr.io/music-assistant/server:2.10.14"
+        with tempfile.TemporaryDirectory() as directory:
+            archive_path = Path(directory) / "image.tar"
+            for member in ("usr/bin/ffmpeg", "usr/local/bin/widevine_cdm/private_key.pem"):
+                layer = io.BytesIO()
+                with tarfile.open(fileobj=layer, mode="w:gz") as file:
+                    add_bytes(file, member, b"test")
+                with tarfile.open(archive_path, mode="w") as file:
+                    add_bytes(file, "config.json", binary)
+                    add_bytes(file, "layer.tar.gz", layer.getvalue())
+                    add_bytes(file, "manifest.json", json.dumps([{
+                        "Config": "config.json", "RepoTags": [tag], "Layers": ["layer.tar.gz"],
+                    }]).encode())
+                if member.endswith("ffmpeg"):
+                    self.assertEqual(build.verify_image_tar(archive_path, tag, digest, True), digest)
+                    with self.assertRaisesRegex(ValueError, "pinned image"):
+                        build.verify_image_tar(archive_path, tag, "sha256:incorrect", True)
+                else:
+                    with self.assertRaisesRegex(ValueError, "restricted file"):
+                        build.verify_image_tar(archive_path, tag, digest, True)
+
+    def test_schedule_compares_published_and_processed_versions(self):
+        upstream = {"tag_name": "2.10.14", "prerelease": False}
+        refs = [
+            {"ref": "refs/tags/processed-upstream/2.9.99"},
+            {"ref": "refs/tags/processed-upstream/2.10.99b3"},
+        ]
+        existing = {"tag_name": "upk-v2.10.9.0001", "draft": False, "assets": [{"name": "my-app.upk"}]}
+        with patch.object(releases, "latest_stable", return_value=upstream), \
+             patch.object(releases, "api", return_value=refs), \
+             patch.object(releases, "pages", return_value=[existing]):
+            self.assertEqual(releases.select("owner/repo", None), upstream)
+            refs.append({"ref": "refs/tags/processed-upstream/2.10.14"})
+            self.assertIsNone(releases.select("owner/repo", None))
+
+    def test_restricted_package_can_never_publish(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory)
+            package = bundle / "package.upk"
+            package.write_text("package")
+            (bundle / "SHA256SUMS").write_text(f"{build.sha256(package)}  {package.name}\n")
+            (bundle / "build-info.json").write_text(json.dumps({
+                "package": package.name, "package_version": "2.10.14.0001", "upstream_tag": "2.10.14",
+                "upstream_version": "2.10.14", "redistribution_blockers": ["test restriction"],
+            }))
+            with patch.object(releases, "gh") as gh:
+                releases.finalize("owner/repo", "commit", {"tag_name": "2.10.14"}, bundle, True, False)
+                gh.assert_not_called()
+
+
+class LifecycleTests(unittest.TestCase):
+    def test_backup_covers_database_and_settings_and_is_not_overwritten_on_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            (data / "settings.json").write_text("original settings")
+            (data / "library.db").write_text("original database")
+            (data / ".hidden").write_text("token")
+            (data / lifecycle.STATE_DIR).mkdir()
+            lifecycle.snapshot(data, "2.10.13.0001")
+            (data / "library.db").write_text("migrated database")
+            lifecycle.snapshot(data, "2.10.13.0001")
+            backup, = (data / lifecycle.BACKUP_DIR).iterdir()
+            with tarfile.open(backup) as archive:
+                self.assertEqual(archive.getnames(), [".hidden", "library.db", "settings.json"])
+                self.assertEqual(archive.extractfile("library.db").read(), b"original database")
+
+    def test_failed_backup_does_not_leave_a_complete_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            (data / "settings.json").write_text("original settings")
+            with patch.object(tarfile.TarFile, "add", side_effect=OSError("disk full")):
+                with self.assertRaisesRegex(OSError, "disk full"):
+                    lifecycle.snapshot(data, "2.10.13.0001")
+            self.assertEqual(list((data / lifecycle.BACKUP_DIR).iterdir()), [])
+            self.assertEqual((data / "settings.json").read_text(), "original settings")
+
+    def test_port_conflicts_fail_before_startup(self):
+        with socket.socket() as listener, ExitStack() as stack:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            with patch.object(lifecycle, "PORTS", (listener.getsockname()[1],)):
+                with self.assertRaisesRegex(RuntimeError, "TCP port .* unavailable"):
+                    lifecycle.reserve_ports(stack)
+
+
+if __name__ == "__main__":
+    unittest.main()

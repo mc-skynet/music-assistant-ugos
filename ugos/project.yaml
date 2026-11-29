@@ -1,0 +1,51 @@
+spec_version: "2.1"
+app_id: com.personal.maxkonoplin.musicassistant
+version: "2.10.14"
+support_arch:
+  - amd64
+product_series:
+  - nasync
+supports:
+  - pc
+is_docker_app: true
+depend_fw_version: "1.16.0.0000"
+depend_docker_version: "1.7.0.0000"
+only_admin: true
+port: 8095
+open_type: tab
+tag_types:
+  - media
+license_agreement_link:
+  - https://github.com/maxkonoplin/music-assistant-ugos/blob/main/LICENSE
+  - https://github.com/music-assistant/server/blob/main/LICENSE
+source_code_link:
+  - https://github.com/maxkonoplin/music-assistant-ugos
+  - https://github.com/music-assistant/server
+technical_support_link:
+  - https://github.com/maxkonoplin/music-assistant-ugos/issues
+parameters:
+  - key: DATA_PATH
+    type: path
+    required: true
+    changeable: false
+    i18n:
+      en-US:
+        name: Music Assistant data
+        description: Select a dedicated private folder for settings, database and backups. Use the same folder for updates.
+  - key: MUSIC_PATH
+    type: path
+    required: true
+    changeable: true
+    i18n:
+      en-US:
+        name: Local music folder
+        description: Select the shared folder containing your music. Music Assistant mounts it read-only at /media.
+i18n:
+  en-US:
+    name: Music Assistant
+    description: Play music from your NAS and streaming services on compatible players. Community package for UGOS Pro.
+    author: Music Assistant contributors
+    official: https://www.music-assistant.io/
+    help: https://github.com/maxkonoplin/music-assistant-ugos
+    publisher: Max Konoplin
+    publisher_link: https://github.com/maxkonoplin/music-assistant-ugos
