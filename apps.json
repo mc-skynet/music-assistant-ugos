@@ -24,10 +24,10 @@
       ],
       "version": "2.10.14",
       "upk_version": "2.10.14.0001",
-      "icon_url": "https://raw.githubusercontent.com/maxkonoplin/music-assistant-ugos/main/ugos/rootfs_common/icon.png",
+      "icon_url": "https://raw.githubusercontent.com/mc-skynet/music-assistant-ugos/main/ugos/rootfs_common/icon.png",
       "release_tag": "upk-v2.10.14.0001",
       "download_urls": {
-        "amd64": "https://github.com/maxkonoplin/music-assistant-ugos/releases/download/upk-v2.10.14.0001/amd64_nasync_com.personal.maxkonoplin.musicassistant_2.10.14.0001.upk"
+        "amd64": "https://github.com/mc-skynet/music-assistant-ugos/releases/download/upk-v2.10.14.0001/amd64_nasync_com.personal.maxkonoplin.musicassistant_2.10.14.0001.upk"
       },
       "post_install_note": "Open Music Assistant and add Filesystem (local disk) with the path /media."
     }

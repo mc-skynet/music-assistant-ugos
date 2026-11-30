@@ -16,13 +16,13 @@ open_type: tab
 tag_types:
   - media
 license_agreement_link:
-  - https://github.com/maxkonoplin/music-assistant-ugos/blob/main/LICENSE
+  - https://github.com/mc-skynet/music-assistant-ugos/blob/main/LICENSE
   - https://github.com/music-assistant/server/blob/main/LICENSE
 source_code_link:
-  - https://github.com/maxkonoplin/music-assistant-ugos
+  - https://github.com/mc-skynet/music-assistant-ugos
   - https://github.com/music-assistant/server
 technical_support_link:
-  - https://github.com/maxkonoplin/music-assistant-ugos/issues
+  - https://github.com/mc-skynet/music-assistant-ugos/issues
 parameters:
   - key: DATA_PATH
     type: path
@@ -46,6 +46,6 @@ i18n:
     description: Play music from your NAS and streaming services on compatible players. Community package for UGOS Pro.
     author: Music Assistant contributors
     official: https://www.music-assistant.io/
-    help: https://github.com/maxkonoplin/music-assistant-ugos
+    help: https://github.com/mc-skynet/music-assistant-ugos
     publisher: Max Konoplin
-    publisher_link: https://github.com/maxkonoplin/music-assistant-ugos
+    publisher_link: https://github.com/mc-skynet/music-assistant-ugos

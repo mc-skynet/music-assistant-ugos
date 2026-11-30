@@ -283,7 +283,7 @@ def notes(selection, metadata):
         f'AMD64 / NASync · UPK {metadata["package_version"]} · image {metadata["image_variant"]}. '
         f'{description}\n\n'
         f'- [Upstream release notes]({upstream})\n'
-        f'- [Installation](https://github.com/maxkonoplin/music-assistant-ugos#installation)\n'
+        f'- [Installation](https://github.com/mc-skynet/music-assistant-ugos#installation)\n'
         f'- Upstream AMD64 image digest: `{metadata["upstream_image_digest"]}`\n'
         f'- Embedded image configuration digest: `{metadata["image_config_digest"]}`\n'
     )

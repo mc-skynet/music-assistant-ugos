@@ -7,7 +7,7 @@ from pathlib import Path
 from build import DOCKER, PLATFORM, ROOT, run
 
 
-IMAGE = "ghcr.io/maxkonoplin/music-assistant-ugos-runtime"
+IMAGE = "ghcr.io/mc-skynet/music-assistant-ugos-runtime"
 UPSTREAM = "https://github.com/music-assistant/server.git"
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PYTHON_VERSION = re.compile(r"3\.[0-9]+(?:\.[0-9]+)?")

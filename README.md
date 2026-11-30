@@ -4,20 +4,20 @@ A community App Center package for [Music Assistant](https://www.music-assistant
 
 ## Release status
 
-Music Assistant **2.10.14** (UPK **2.10.14.0001**) passed the Linux AMD64 build and runtime checks. CI verified the web UI, FLAC indexing, and data persistence across a restart. The UPK and `SHA256SUMS` are available to repository maintainers in the draft release. Public downloads and catalog installation are pending publication. Installation on a physical DXP2800 remains unverified. [CI run](https://github.com/maxkonoplin/music-assistant-ugos/actions/runs/46274685286) · [Maintainer draft](https://github.com/maxkonoplin/music-assistant-ugos/releases/tag/untagged-cf59a7e2409b4869a1fb)
+Music Assistant **2.10.14** (UPK **2.10.14.0001**) passed the Linux AMD64 build and runtime checks. CI verified the web UI, FLAC indexing, and data persistence across a restart. The UPK and `SHA256SUMS` are available to repository maintainers in the draft release. Public downloads and catalog installation are pending publication. Installation on a physical DXP2800 remains unverified. [CI run](https://github.com/mc-skynet/music-assistant-ugos/actions/runs/46274685286) · [Maintainer draft](https://github.com/mc-skynet/music-assistant-ugos/releases/tag/untagged-cf59a7e2409b4869a1fb)
 
 ## Installation
 
 Install the **Docker** application from App Center. The package declares UGOS Pro **1.16.0.0000** and Docker suite **1.7.0.0000** as its minimum versions. In UGOS File Manager, create a private folder for Music Assistant data and identify the shared folder containing your music. Use separate, non-nested folders. Leave TCP ports 8095 (web/API) and 8097 (streaming) available.
 
-Download the AMD64 NASync UPK and its matching `SHA256SUMS`. Verify the checksum, then open **App Center → Manual installation** and select the UPK. On the install form, select your private **Music Assistant data** folder and your **Local music folder**. Open **Music Assistant** from the desktop, create its admin account, and add **Filesystem (local disk)** with path `/media`. The direct LAN address is `http://NAS-IP:8095`. [GitHub Releases](https://github.com/maxkonoplin/music-assistant-ugos/releases)
+Download the AMD64 NASync UPK and its matching `SHA256SUMS`. Verify the checksum, then open **App Center → Manual installation** and select the UPK. On the install form, select your private **Music Assistant data** folder and your **Local music folder**. Open **Music Assistant** from the desktop, create its admin account, and add **Filesystem (local disk)** with path `/media`. The direct LAN address is `http://NAS-IP:8095`. [GitHub Releases](https://github.com/mc-skynet/music-assistant-ugos/releases)
 
 UGREEN documents manual installation of developer UPKs on authorized devices. A GitHub download does not confer that authorization. General distribution through App Center requires UGREEN review, and the ability to install a reviewed package downloaded from GitHub on an unauthorised NAS is unconfirmed. See [device authorization and the DXP2800 checklist](docs/nas-testing.md).
 
 ## Community App Store
 
 1. In the [UGOS Pro Community App Store](https://club.ugnas.com/forum.php?mod=viewthread&tid=6529), open **Settings** and add an application source.
-2. Use the [public Music Assistant catalog URL](https://raw.githubusercontent.com/maxkonoplin/music-assistant-ugos/main/apps.json) as the source address, then refresh the store.
+2. Use the [public Music Assistant catalog URL](https://raw.githubusercontent.com/mc-skynet/music-assistant-ugos/main/apps.json) as the source address, then refresh the store.
 3. Open **Music Assistant** on an AMD64 NAS. At installation, select a private **Music Assistant data** folder and a separate **Local music folder**. The store uses the four-part UPK version to offer updates after a new package is published.
 
 The catalog's first download becomes available when the first UPK is published. Installations still follow the NAS authorization requirements.

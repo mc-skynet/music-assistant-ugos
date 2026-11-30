@@ -28,7 +28,7 @@ The host-network advisory from `ugcli` is expected because Music Assistant uses 
 
 ## App catalog
 
-The root [apps.json](../apps.json) follows the [UGOS Pro Community App Store specification](https://club.ugnas.com/forum.php?mod=viewthread&tid=6529). It is served at the [permanent public URL](https://raw.githubusercontent.com/maxkonoplin/music-assistant-ugos/main/apps.json).
+The root [apps.json](../apps.json) follows the [UGOS Pro Community App Store specification](https://club.ugnas.com/forum.php?mod=viewthread&tid=6529). It is served at the [permanent public URL](https://raw.githubusercontent.com/mc-skynet/music-assistant-ugos/main/apps.json).
 
 The build derives the application ID, supported architecture, category, port, display text and folder parameters from the SDK's generated package configuration. The release workflow generates the matching catalog with the package version, icon and direct AMD64 asset URL. It uploads the catalog alongside the UPK in the release and refreshes the root file after publication. Updates compare the four version components numerically and keep the highest published UPK. The first URL becomes available when the first UPK is published.
 
