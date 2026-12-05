@@ -4,7 +4,7 @@ A community App Center package for [Music Assistant](https://www.music-assistant
 
 ## Release status
 
-Music Assistant **2.10.14** (UPK **2.10.14.0001**) passed the Linux AMD64 build and runtime checks. CI verified the web UI, FLAC indexing, and data persistence across a restart. The UPK and `SHA256SUMS` are available to repository maintainers in the draft release. Public downloads and catalog installation are pending publication. Installation on a physical DXP2800 remains unverified. [CI run](https://github.com/mc-skynet/music-assistant-ugos/actions/runs/46274685286) · [Maintainer draft](https://github.com/mc-skynet/music-assistant-ugos/releases/tag/untagged-cf59a7e2409b4869a1fb)
+Music Assistant **2.10.14** (UPK **2.10.14.0001**) passed the Linux AMD64 build and runtime checks. CI verified the web UI, FLAC indexing, and data persistence across a restart. The UPK and `SHA256SUMS` are available to repository maintainers in the draft release. Public downloads and catalog installation are pending publication. UPK 2.10.14.0001 is installed on a DXP2800 and its web interface responds (checked 2026-12-05); indexing, playback and upgrades on that device have not been verified. [CI run](https://github.com/mc-skynet/music-assistant-ugos/actions/runs/46274685286) · [Maintainer draft](https://github.com/mc-skynet/music-assistant-ugos/releases/tag/untagged-cf59a7e2409b4869a1fb)
 
 ## Installation
 
